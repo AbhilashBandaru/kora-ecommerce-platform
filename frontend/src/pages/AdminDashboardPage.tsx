@@ -7,6 +7,7 @@ import {
   BarChart3,
   Box,
   CreditCard,
+  Download,
   FolderTree,
   IndianRupee,
   LayoutDashboard,
@@ -104,9 +105,51 @@ export function AdminDashboardPage() {
           </p>
           <h1 className="text-3xl font-semibold tracking-tight mt-1">Admin Dashboard</h1>
         </div>
-        <Button asChild variant="outline" size="sm">
-          <Link to="/shop">View Storefront</Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={async () => {
+              try {
+                const res = await api.get("/admin/analytics/export/orders/", { responseType: "blob" });
+                const url = URL.createObjectURL(res.data);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "kora-orders.csv";
+                a.click();
+                URL.revokeObjectURL(url);
+                toast.success("Orders CSV exported");
+              } catch (err) {
+                toast.error(getErrorMessage(err));
+              }
+            }}
+          >
+            <Download className="h-3.5 w-3.5" /> Export Orders CSV
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={async () => {
+              try {
+                const res = await api.get("/admin/analytics/export/inventory/", { responseType: "blob" });
+                const url = URL.createObjectURL(res.data);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "kora-inventory.csv";
+                a.click();
+                URL.revokeObjectURL(url);
+                toast.success("Inventory CSV exported");
+              } catch (err) {
+                toast.error(getErrorMessage(err));
+              }
+            }}
+          >
+            <Download className="h-3.5 w-3.5" /> Export Inventory CSV
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link to="/shop">View Storefront</Link>
+          </Button>
+        </div>
       </div>
 
       <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin">

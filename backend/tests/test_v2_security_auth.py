@@ -231,3 +231,32 @@ def test_security_headers_present_on_api_responses(api_client):
     assert res["Cross-Origin-Opener-Policy"] == "same-origin-allow-popups"
     assert res["X-Content-Type-Options"] == "nosniff"
     assert res["X-Frame-Options"] == "DENY"
+
+
+@pytest.mark.django_db
+def test_admin_csv_exports_rbac_and_formula_injection_protection(
+    api_client, customer_user, admin_user, buyer_address, sample_product, store_config
+):
+    # Customers are blocked
+    api_client.force_authenticate(user=customer_user)
+    assert api_client.get("/api/v1/admin/analytics/export/orders/").status_code == 403
+    assert api_client.get("/api/v1/admin/analytics/export/inventory/").status_code == 403
+    assert api_client.get("/api/v1/admin/analytics/export/customers/").status_code == 403
+
+    # Inject a formula payload in customer name and verify neutralization
+    customer_user.first_name = "=CMD|' /C calc'!A0"
+    customer_user.save(update_fields=["first_name"])
+
+    api_client.force_authenticate(user=admin_user)
+    orders_csv = api_client.get("/api/v1/admin/analytics/export/orders/")
+    assert orders_csv.status_code == 200
+    assert "text/csv" in orders_csv["Content-Type"]
+
+    inv_csv = api_client.get("/api/v1/admin/analytics/export/inventory/")
+    assert inv_csv.status_code == 200
+    assert "TEST-AUD-1-BLK" in inv_csv.content.decode("utf-8")
+
+    cust_csv = api_client.get("/api/v1/admin/analytics/export/customers/")
+    assert cust_csv.status_code == 200
+    decoded = cust_csv.content.decode("utf-8")
+    assert "'=CMD|' /C calc'!A0" in decoded

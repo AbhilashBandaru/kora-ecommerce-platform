@@ -1,11 +1,14 @@
+import csv
 from datetime import timedelta
 from django.db.models import Count, DecimalField, F, Sum, Value
 from django.db.models.functions import Coalesce, TruncDate
+from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.accounts.models import Role, User
-from apps.accounts.permissions import IsAdminRole
+from apps.accounts.permissions import IsAdminRole, IsStrictAdmin
+from apps.audit.services import log_audit_event
 from apps.catalog.models import Product, Review
 from apps.inventory.models import Inventory
 from apps.orders.models import Order, OrderItem, ReturnRequest
@@ -160,3 +163,127 @@ class AdminDashboardOverviewView(APIView):
                 "low_stock_alerts": low_stock_alerts,
             }
         )
+
+
+def _csv_safe(value) -> str:
+    """Neutralize spreadsheet formula injection (CWE-1236) in exported CSV cells."""
+    text = "" if value is None else str(value)
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return text
+
+
+class AdminExportOrdersCSVView(APIView):
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="kora-orders.csv"'
+        writer = csv.writer(response)
+        writer.writerow([
+            "Order Number",
+            "Invoice Number",
+            "Customer Name",
+            "Customer Email",
+            "Status",
+            "Payment Method",
+            "Payment Status",
+            "Subtotal",
+            "Discount",
+            "Tax (GST)",
+            "Shipping",
+            "Total Amount",
+            "Placed At",
+        ])
+        for o in Order.objects.select_related("user").order_by("-placed_at"):
+            writer.writerow([
+                _csv_safe(o.order_number),
+                _csv_safe(o.invoice_number),
+                _csv_safe(o.user.full_name),
+                _csv_safe(o.user.email),
+                _csv_safe(o.status),
+                _csv_safe(o.payment_method),
+                _csv_safe(o.payment_status),
+                str(o.subtotal),
+                str(o.discount_amount),
+                str(o.tax_amount),
+                str(o.shipping_fee),
+                str(o.total_amount),
+                o.placed_at.isoformat(),
+            ])
+        log_audit_event(
+            action="admin.export_orders_csv",
+            resource_type="order",
+            description="Exported orders CSV",
+            actor=request.user,
+            request=request,
+        )
+        return response
+
+
+class AdminExportInventoryCSVView(APIView):
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="kora-inventory.csv"'
+        writer = csv.writer(response)
+        writer.writerow([
+            "SKU",
+            "Product",
+            "Variant",
+            "On Hand",
+            "Reserved",
+            "Available",
+            "Low Stock Threshold",
+            "Warehouse",
+        ])
+        for inv in Inventory.objects.select_related("variant", "variant__product").order_by("variant__sku"):
+            writer.writerow([
+                _csv_safe(inv.variant.sku),
+                _csv_safe(inv.variant.product.name),
+                _csv_safe(inv.variant.name),
+                inv.quantity_on_hand,
+                inv.quantity_reserved,
+                inv.quantity_available,
+                inv.low_stock_threshold,
+                _csv_safe(inv.warehouse_location),
+            ])
+        return response
+
+
+class AdminExportCustomersCSVView(APIView):
+    permission_classes = [IsStrictAdmin]
+
+    def get(self, request):
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="kora-customers.csv"'
+        writer = csv.writer(response)
+        writer.writerow(["Email", "Full Name", "Role", "Verified", "Active", "Orders", "Total Spent", "Joined"])
+        qs = User.objects.annotate(
+            orders_count=Count("orders"),
+            total_spent=Coalesce(
+                Sum("orders__total_amount"),
+                Value(0),
+                output_field=DecimalField(max_digits=12, decimal_places=2),
+            ),
+        ).order_by("-created_at")
+        for u in qs:
+            writer.writerow([
+                _csv_safe(u.email),
+                _csv_safe(u.full_name),
+                _csv_safe(u.role),
+                u.email_verified,
+                u.is_active,
+                u.orders_count,
+                str(u.total_spent),
+                u.created_at.isoformat(),
+            ])
+        log_audit_event(
+            action="admin.export_customers_csv",
+            resource_type="user",
+            description="Exported customers CSV",
+            actor=request.user,
+            request=request,
+        )
+        return response

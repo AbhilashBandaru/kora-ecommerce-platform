@@ -19,7 +19,8 @@ import { api } from "@/api/client";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useCompare } from "@/context/CompareContext";
-import type { Category } from "@/types";
+import { formatINR } from "@/lib/utils";
+import type { Category, PaginatedResponse, ProductListItem } from "@/types";
 import { Button } from "@/components/ui/button";
 
 export function Header() {
@@ -31,8 +32,25 @@ export function Header() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [accountOpen, setAccountOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(query.trim()), 200);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  const { data: suggestions = [] } = useQuery({
+    queryKey: ["search-autocomplete", debouncedQuery],
+    queryFn: async () =>
+      (
+        await api.get<PaginatedResponse<ProductListItem>>("/products/", {
+          params: { search: debouncedQuery, page_size: 5 },
+        })
+      ).data.results,
+    enabled: searchOpen && debouncedQuery.length >= 2,
+  });
 
   const { data: categories = [] } = useQuery({
     queryKey: ["categories", "top"],
@@ -167,6 +185,13 @@ export function Header() {
                             <UserIcon className="h-4 w-4 text-[#6B6862]" /> My Account
                           </Link>
                           <Link
+                            to="/account/security"
+                            onClick={() => setAccountOpen(false)}
+                            className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm hover:bg-[#F5F4F0]"
+                          >
+                            <ShieldCheck className="h-4 w-4 text-[#6B6862]" /> Security & 2FA
+                          </Link>
+                          <Link
                             to="/account/orders"
                             onClick={() => setAccountOpen(false)}
                             className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm hover:bg-[#F5F4F0]"
@@ -262,6 +287,34 @@ export function Header() {
                   <X className="h-4 w-4" />
                 </button>
               </div>
+              {suggestions.length > 0 && (
+                <div className="mt-4 pt-3 border-t border-[#F0EEE9] space-y-1">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8E8A82] px-2 pb-1">
+                    Matching Products
+                  </p>
+                  {suggestions.map((item) => (
+                    <Link
+                      key={item.id}
+                      to={`/products/${item.slug}`}
+                      onClick={() => setSearchOpen(false)}
+                      className="flex items-center gap-3 rounded-2xl p-2 hover:bg-[#F5F4F0] transition-colors"
+                    >
+                      <img
+                        src={item.primary_image}
+                        alt={item.name}
+                        className="h-11 w-11 rounded-xl object-cover bg-[#F2F0EB]"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-[#141413] truncate">{item.name}</p>
+                        <p className="text-xs text-[#6B6862]">{item.category_name}</p>
+                      </div>
+                      <span className="text-sm font-semibold tabular-nums text-[#141413]">
+                        {formatINR(item.base_price)}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
               <div className="mt-4 pt-4 border-t border-[#F0EEE9] flex flex-wrap items-center gap-2 text-xs">
                 <span className="text-[#8E8A82]">Popular:</span>
                 {["ANC Headphones", "Mechanical Keyboard", "Backpack", "Desk Lamp", "Watch"].map((term) => (
