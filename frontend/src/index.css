@@ -1,0 +1,53 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 45 20% 98%;
+    --foreground: 40 6% 8%;
+    --card: 0 0% 100%;
+    --card-foreground: 40 6% 8%;
+    --primary: 40 6% 8%;
+    --primary-foreground: 45 20% 98%;
+    --secondary: 40 16% 94%;
+    --secondary-foreground: 40 6% 12%;
+    --muted: 40 14% 94%;
+    --muted-foreground: 36 5% 42%;
+    --accent: 32 85% 37%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 38 14% 89%;
+    --input: 38 14% 86%;
+    --ring: 40 6% 18%;
+    --radius: 0.75rem;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  }
+
+  body {
+    background-color: #fafaf8;
+    color: #141413;
+    overflow-x: hidden;
+  }
+}
+
+@layer utilities {
+  .editorial-serif {
+    font-family: "Instrument Serif", Georgia, serif;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: #d6d2c9;
+    border-radius: 9999px;
+  }
+}
