@@ -1,0 +1,63 @@
+services:
+  - type: web
+    name: kora-ecommerce-backend
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
+    startCommand: python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --timeout 120
+    healthCheckPath: /api/v1/health/
+    envVars:
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.prod
+      - key: DJANGO_DEBUG
+        value: "False"
+      - key: USE_SQLITE_FALLBACK
+        value: "False"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_ALLOWED_HOSTS
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: CSRF_TRUSTED_ORIGINS
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: COOKIE_SECURE
+        value: "True"
+      - key: COOKIE_SAMESITE
+        value: "None"
+      - key: SECURE_SSL_REDIRECT
+        value: "True"
+      - key: RAZORPAY_MODE
+        value: "test"
+      - key: ALLOW_LIVE_PAYMENTS
+        value: "False"
+      - key: ENABLE_DEMO_PAYMENT_SIMULATOR
+        value: "False"
+      - key: POSTGRES_DB
+        fromDatabase:
+          name: kora-postgres
+          property: database
+      - key: POSTGRES_USER
+        fromDatabase:
+          name: kora-postgres
+          property: user
+      - key: POSTGRES_PASSWORD
+        fromDatabase:
+          name: kora-postgres
+          property: password
+      - key: POSTGRES_HOST
+        fromDatabase:
+          name: kora-postgres
+          property: host
+      - key: POSTGRES_PORT
+        fromDatabase:
+          name: kora-postgres
+          property: port
+
+databases:
+  - name: kora-postgres
+    plan: free
+    databaseName: kora_ecommerce
+    user: kora_user
