@@ -39,6 +39,19 @@ A modern, modular-monolithic full-stack e-commerce platform built with **Django 
 - **Database:** PostgreSQL 16 (via Docker Compose) with optional SQLite fallback for isolated local dev
 - **Testing & Quality:** Pytest, pytest-django, Vitest, Playwright E2E, Ruff, Bandit
 
+## Architecture Overview
+
+```mermaid
+flowchart LR
+    Browser["Customer / Admin Browser"] --> Nginx["Nginx / Vite"]
+    Nginx --> Frontend["React 19 + TS + Vite"]
+    Nginx -->|"/api/v1/*"| Backend["Django 5.2 + DRF"]
+    Backend --> DB[("PostgreSQL 16")]
+    Backend --> Razorpay["Razorpay (Test Mode)"]
+```
+
+See full system, checkout/payment sequence, and MFA/session diagrams in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Project Structure
 ```
 ecommerce-platform/
