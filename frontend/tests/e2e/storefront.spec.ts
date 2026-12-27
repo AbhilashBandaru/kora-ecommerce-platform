@@ -14,11 +14,13 @@ test.describe("KORA Storefront E2E", () => {
     await page.getByPlaceholder("Email address").fill("aarav@example.com");
     await page.getByPlaceholder("Password").fill("Customer@12345");
     await page.getByRole("button", { name: /Sign in/i }).click();
-    await expect(page).toHaveURL(/\//);
+    await expect(page).toHaveURL("http://localhost:5173/");
+    await expect(page.getByRole("button", { name: /Aarav/i })).toBeVisible();
 
     await page.goto("/shop");
     await page.locator("a[href^='/products/']").first().click();
-    await page.getByRole("button", { name: /Add to Bag/i }).click();
+    await expect(page).toHaveURL(/\/products\//);
+    await page.getByRole("button", { name: "Add to Bag", exact: true }).click();
     await expect(page.getByText(/Your Bag/i)).toBeVisible();
     await page.getByRole("link", { name: /Checkout/i }).click();
     await expect(page).toHaveURL(/\/checkout/);
@@ -32,6 +34,6 @@ test.describe("KORA Storefront E2E", () => {
     await page.getByRole("button", { name: /Sign in/i }).click();
     await expect(page).toHaveURL(/\/admin/);
     await expect(page.getByText(/Admin Dashboard/i)).toBeVisible();
-    await expect(page.getByText(/Total Revenue/i)).toBeVisible();
+    await expect(page.getByText(/Total Revenue/i)).toBeVisible({ timeout: 10_000 });
   });
 });

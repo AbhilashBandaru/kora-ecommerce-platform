@@ -144,12 +144,19 @@ export function AdminDashboardPage() {
 }
 
 function OverviewPanel({ onJump }: { onJump: (t: TabKey) => void }) {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ["admin", "overview"],
     queryFn: async () => (await api.get<DashboardOverview>("/admin/analytics/overview/")).data,
   });
 
-  if (isLoading || !data) return <p className="text-sm text-[#6B6862]">Loading analytics...</p>;
+  if (isLoading) return <p className="text-sm text-[#6B6862]">Loading analytics...</p>;
+  if (isError || !data) {
+    return (
+      <div className="rounded-3xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-700">
+        Unable to load dashboard analytics. Please ensure you are signed in as an administrator and refresh.
+      </div>
+    );
+  }
 
   const kpis = [
     { label: "Total Revenue", value: formatINR(data.kpis.revenue_total), sub: `${formatINR(data.kpis.paid_revenue)} collected`, icon: IndianRupee },
