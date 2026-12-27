@@ -8,7 +8,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
-from apps.accounts.permissions import IsAdminRole
+from apps.accounts.permissions import IsAdminRole, IsStrictAdmin
 from apps.orders.models import Order
 from .models import Payment, PaymentEvent, Refund
 from .services import (
@@ -304,7 +304,7 @@ class AdminPaymentViewSet(viewsets.ReadOnlyModelViewSet):
     search_fields = ["order__order_number", "provider_order_id", "provider_payment_id", "order__user__email"]
     queryset = Payment.objects.select_related("order", "order__user").prefetch_related("refunds").order_by("-created_at")
 
-    @action(detail=True, methods=["post"])
+    @action(detail=True, methods=["post"], permission_classes=[IsStrictAdmin])
     def refund(self, request, pk=None):
         payment = self.get_object()
         try:

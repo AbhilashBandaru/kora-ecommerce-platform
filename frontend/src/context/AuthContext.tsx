@@ -2,12 +2,17 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { api, ensureCsrfCookie } from "@/api/client";
 import type { User } from "@/types";
 
+export type LoginResult =
+  | { mfaRequired: true; mfaToken: string; detail: string }
+  | { mfaRequired: false; user: User };
+
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
   isAuthenticated: boolean;
   isAdmin: boolean;
-  login: (email: string, password: string) => Promise<User>;
+  login: (email: string, password: string) => Promise<LoginResult>;
+  verifyMfaChallenge: (mfaToken: string, code: string) => Promise<User>;
   register: (payload: {
     email: string;
     first_name: string;
@@ -43,9 +48,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   }, [refreshUser]);
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string): Promise<LoginResult> => {
     await ensureCsrfCookie();
     const res = await api.post("/auth/login/", { email, password });
+    if (res.data.mfa_required) {
+      return {
+        mfaRequired: true,
+        mfaToken: res.data.mfa_token,
+        detail: res.data.detail,
+      };
+    }
+    setUser(res.data.user);
+    return { mfaRequired: false, user: res.data.user as User };
+  };
+
+  const verifyMfaChallenge = async (mfaToken: string, code: string): Promise<User> => {
+    const res = await api.post("/auth/mfa/challenge/", { mfa_token: mfaToken, code });
     setUser(res.data.user);
     return res.data.user as User;
   };
@@ -81,6 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated: !!user,
         isAdmin: !!user?.is_admin_role,
         login,
+        verifyMfaChallenge,
         register,
         logout,
         refreshUser,

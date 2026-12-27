@@ -12,6 +12,7 @@ export interface User {
   is_staff_role: boolean;
   email_verified: boolean;
   is_active: boolean;
+  mfa_enabled: boolean;
   profile?: {
     avatar_url: string;
     date_of_birth: string | null;
@@ -21,6 +22,16 @@ export interface User {
   };
   created_at: string;
   last_login: string | null;
+}
+
+export interface UserSession {
+  id: string;
+  device_label: string;
+  ip_address: string | null;
+  is_revoked: boolean;
+  is_current: boolean;
+  created_at: string;
+  last_used_at: string;
 }
 
 export interface Address {

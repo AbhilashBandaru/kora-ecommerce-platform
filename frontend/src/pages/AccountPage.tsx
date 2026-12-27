@@ -9,6 +9,8 @@ import {
   Package,
   Plus,
   RotateCcw,
+  ShieldCheck,
+  Smartphone,
   Star,
   Trash2,
   Truck,
@@ -21,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/primitives";
 import { useAuth } from "@/context/AuthContext";
 import { formatDate, formatINR, getErrorMessage, getStatusBadgeClass } from "@/lib/utils";
-import type { Address, Order, PaginatedResponse, Review } from "@/types";
+import type { Address, Order, PaginatedResponse, Review, UserSession } from "@/types";
 
 export function AccountPage() {
   const { user, isAuthenticated, loading } = useAuth();
@@ -41,6 +43,7 @@ export function AccountPage() {
 
   const nav = [
     { label: "Profile", path: "/account", icon: UserIcon, exact: true },
+    { label: "Security & 2FA", path: "/account/security", icon: ShieldCheck },
     { label: "Orders & Tracking", path: "/account/orders", icon: Package },
     { label: "Address Book", path: "/account/addresses", icon: MapPin },
     { label: "My Reviews", path: "/account/reviews", icon: Star },
@@ -76,6 +79,7 @@ export function AccountPage() {
         <div>
           <Routes>
             <Route index element={<ProfileTab />} />
+            <Route path="security" element={<SecurityTab />} />
             <Route path="orders" element={<OrdersListTab />} />
             <Route path="orders/:orderNumber" element={<OrderDetailTab />} />
             <Route path="addresses" element={<AddressesTab />} />
@@ -526,6 +530,178 @@ function AddressesTab() {
             <p className="text-xs text-[#6B6862]">{addr.phone}</p>
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+function SecurityTab() {
+  const { user, refreshUser } = useAuth();
+  const queryClient = useQueryClient();
+  const [setupData, setSetupData] = useState<{ secret: string; otpauth_uri: string; backup_codes: string[] } | null>(null);
+  const [totpCode, setTotpCode] = useState("");
+  const [disablePassword, setDisablePassword] = useState("");
+  const [disableCode, setDisableCode] = useState("");
+
+  const { data: sessions = [] } = useQuery({
+    queryKey: ["auth-sessions"],
+    queryFn: async () => (await api.get<UserSession[]>("/auth/sessions/")).data,
+  });
+
+  const startMfaSetup = async () => {
+    try {
+      const res = await api.post("/auth/mfa/setup/");
+      setSetupData(res.data);
+      toast.info("MFA secret generated. Save your backup codes and verify with a 6-digit code.");
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  };
+
+  const confirmMfaSetup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.post("/auth/mfa/verify-setup/", { code: totpCode });
+      setSetupData(null);
+      setTotpCode("");
+      await refreshUser();
+      toast.success("Two-factor authentication enabled!");
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  };
+
+  const disableMfa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.post("/auth/mfa/disable/", { password: disablePassword, code: disableCode });
+      setDisablePassword("");
+      setDisableCode("");
+      await refreshUser();
+      toast.info("Two-factor authentication disabled.");
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="rounded-3xl border border-[#E5E2DC] bg-white p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 text-[#B45309]" /> Two-Factor Authentication (TOTP)
+            </h2>
+            <p className="text-xs text-[#6B6862] mt-0.5">
+              Protect your account with a 6-digit code from Google Authenticator, 1Password, or Authy.
+            </p>
+          </div>
+          <span className={`rounded-full px-3 py-1 text-xs font-semibold ${user?.mfa_enabled ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-stone-100 text-stone-600"}`}>
+            {user?.mfa_enabled ? "Enabled" : "Not Enabled"}
+          </span>
+        </div>
+
+        {!user?.mfa_enabled && !setupData && (
+          <Button onClick={startMfaSetup}>Enable Two-Factor Auth</Button>
+        )}
+
+        {setupData && (
+          <form onSubmit={confirmMfaSetup} className="rounded-2xl bg-[#F5F4F0] p-5 space-y-4">
+            <div className="text-xs space-y-1">
+              <p className="font-semibold text-[#141413]">1. Add this secret key to your authenticator app:</p>
+              <code className="block rounded-xl bg-white border border-[#DFDCD5] px-3 py-2 font-mono text-sm select-all">
+                {setupData.secret}
+              </code>
+            </div>
+            <div className="text-xs space-y-1.5">
+              <p className="font-semibold text-[#141413]">2. Save your one-time recovery backup codes (shown once):</p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {setupData.backup_codes.map((c) => (
+                  <code key={c} className="rounded-lg bg-white border border-[#DFDCD5] px-2 py-1.5 text-center font-mono">
+                    {c}
+                  </code>
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Input
+                required
+                placeholder="Enter 6-digit code"
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value)}
+                className="w-48 font-mono tracking-widest"
+              />
+              <Button type="submit">Verify & Activate</Button>
+            </div>
+          </form>
+        )}
+
+        {user?.mfa_enabled && (
+          <form onSubmit={disableMfa} className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-[#F0EEE9]">
+            <Input type="password" required placeholder="Current password" value={disablePassword} onChange={(e) => setDisablePassword(e.target.value)} />
+            <Input required placeholder="6-digit or backup code" value={disableCode} onChange={(e) => setDisableCode(e.target.value)} />
+            <Button type="submit" variant="outline" className="text-rose-600 border-rose-200">
+              Disable 2FA
+            </Button>
+          </form>
+        )}
+      </div>
+
+      <div className="rounded-3xl border border-[#E5E2DC] bg-white p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold flex items-center gap-2">
+            <Smartphone className="h-5 w-5 text-[#B45309]" /> Active Sessions & Devices
+          </h2>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={async () => {
+              const res = await api.post("/auth/sessions/revoke-all/");
+              toast.success(res.data.detail);
+              queryClient.invalidateQueries({ queryKey: ["auth-sessions"] });
+            }}
+          >
+            Sign out other devices
+          </Button>
+        </div>
+
+        <div className="divide-y divide-[#F0EEE9]">
+          {sessions.length === 0 ? (
+            <p className="text-sm text-[#6B6862] py-3">No active device sessions found.</p>
+          ) : (
+            sessions.map((s) => (
+              <div key={s.id} className="py-3 flex flex-wrap items-center justify-between gap-3 text-sm">
+                <div>
+                  <p className="font-medium flex items-center gap-2">
+                    {s.device_label}
+                    {s.is_current && (
+                      <span className="rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold">
+                        This device
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-xs text-[#6B6862]">
+                    IP: {s.ip_address || "unknown"} · Last active: {formatDate(s.last_used_at)}
+                  </p>
+                </div>
+                {!s.is_current && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="text-rose-600 border-rose-200"
+                    onClick={async () => {
+                      await api.post(`/auth/sessions/${s.id}/revoke/`);
+                      toast.info("Session revoked");
+                      queryClient.invalidateQueries({ queryKey: ["auth-sessions"] });
+                    }}
+                  >
+                    Revoke
+                  </Button>
+                )}
+              </div>
+            ))
+          )}
+        </div>
       </div>
     </div>
   );

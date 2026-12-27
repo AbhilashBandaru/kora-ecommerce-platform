@@ -31,11 +31,13 @@ const registerSchema = z
   });
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, verifyMfaChallenge } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const next = params.get("next") || "/";
   const [submitting, setSubmitting] = useState(false);
+  const [mfaState, setMfaState] = useState<{ token: string; detail: string } | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
 
   const form = useForm<z.infer<typeof loginSchema>>({
     resolver: zodResolver(loginSchema),
@@ -44,15 +46,63 @@ export function LoginPage() {
   const onSubmit = async (values: z.infer<typeof loginSchema>) => {
     setSubmitting(true);
     try {
-      const user = await login(values.email, values.password);
-      toast.success(`Welcome back, ${user.first_name}!`);
-      navigate(user.is_admin_role && next === "/" ? "/admin" : next);
+      const result = await login(values.email, values.password);
+      if (result.mfaRequired) {
+        setMfaState({ token: result.mfaToken, detail: result.detail });
+        toast.info("Enter your 2FA verification code to finish signing in.");
+        return;
+      }
+      toast.success(`Welcome back, ${result.user.first_name}!`);
+      navigate(result.user.is_admin_role && next === "/" ? "/admin" : next);
     } catch (err) {
       toast.error(getErrorMessage(err, "Invalid email or password."));
     } finally {
       setSubmitting(false);
     }
   };
+
+  const onVerifyMfa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mfaState) return;
+    setSubmitting(true);
+    try {
+      const user = await verifyMfaChallenge(mfaState.token, mfaCode);
+      toast.success(`Welcome back, ${user.first_name}!`);
+      navigate(user.is_admin_role && next === "/" ? "/admin" : next);
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Invalid verification code."));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (mfaState) {
+    return (
+      <div className="container py-16 flex justify-center">
+        <form onSubmit={onVerifyMfa} className="w-full max-w-md rounded-3xl border border-[#E5E2DC] bg-white p-8 sm:p-10 shadow-sm space-y-5">
+          <div className="text-center">
+            <Lock className="h-10 w-10 mx-auto text-[#B45309] mb-3" />
+            <h1 className="text-2xl font-semibold tracking-tight">Two-Factor Verification</h1>
+            <p className="text-sm text-[#6B6862] mt-1">{mfaState.detail}</p>
+          </div>
+          <Input
+            required
+            autoFocus
+            placeholder="6-digit code or XXXX-XXXX backup code"
+            value={mfaCode}
+            onChange={(e) => setMfaCode(e.target.value)}
+            className="text-center font-mono tracking-widest text-base"
+          />
+          <Button type="submit" size="lg" className="w-full" disabled={submitting}>
+            {submitting ? "Verifying..." : "Verify & Sign in"}
+          </Button>
+          <Button type="button" variant="ghost" className="w-full" onClick={() => setMfaState(null)}>
+            Back to login
+          </Button>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="container py-16 flex justify-center">

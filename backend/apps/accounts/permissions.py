@@ -1,7 +1,20 @@
 from rest_framework.permissions import BasePermission, SAFE_METHODS
+from .models import Role
+
+
+class IsStrictAdmin(BasePermission):
+    """Strictly requires Administrator role (or superuser) — excludes staff and manager."""
+
+    message = "Administrator privileges are required for this action."
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and (user.is_superuser or user.role == Role.ADMIN))
 
 
 class IsAdminRole(BasePermission):
+    """Requires Administrator or Store Manager role."""
+
     message = "Administrator or store manager privileges are required."
 
     def has_permission(self, request, view):
@@ -10,6 +23,8 @@ class IsAdminRole(BasePermission):
 
 
 class IsStaffRole(BasePermission):
+    """Allows Staff, Store Manager, and Administrator roles."""
+
     message = "Staff privileges are required."
 
     def has_permission(self, request, view):

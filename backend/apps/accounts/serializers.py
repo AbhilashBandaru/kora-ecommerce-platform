@@ -1,6 +1,6 @@
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
-from .models import Address, CustomerProfile, User
+from .models import Address, CustomerProfile, User, UserSession
 
 
 class CustomerProfileSerializer(serializers.ModelSerializer):
@@ -35,6 +35,7 @@ class UserSerializer(serializers.ModelSerializer):
             "is_staff_role",
             "email_verified",
             "is_active",
+            "mfa_enabled",
             "profile",
             "created_at",
             "last_login",
@@ -47,6 +48,7 @@ class UserSerializer(serializers.ModelSerializer):
             "is_staff_role",
             "email_verified",
             "is_active",
+            "mfa_enabled",
             "created_at",
             "last_login",
         ]
@@ -174,3 +176,23 @@ class AdminCustomerSerializer(serializers.ModelSerializer):
             "last_login",
         ]
         read_only_fields = ["id", "email", "created_at", "last_login"]
+
+
+class UserSessionSerializer(serializers.ModelSerializer):
+    is_current = serializers.SerializerMethodField()
+
+    class Meta:
+        model = UserSession
+        fields = [
+            "id",
+            "device_label",
+            "ip_address",
+            "is_revoked",
+            "is_current",
+            "created_at",
+            "last_used_at",
+        ]
+
+    def get_is_current(self, obj):
+        current_jti = self.context.get("current_jti")
+        return bool(current_jti and obj.refresh_jti == current_jti)
